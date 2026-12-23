@@ -60,6 +60,7 @@ const (
 	sessionSlowDispM     = 50    // locatorDisplacement in a session at walking/cycling speed
 	sessionFastMps       = 10.0  // from this speed (36 km/h) the preset's distance is used...
 	sessionSlowMps       = 7.0   // ...until the speed drops below this (25 km/h)
+	sessionGapSecs       = 900   // no report for this long: the session was over (lost connection)
 )
 
 // sessionDisp picks the session's locatorDisplacement from the speed. GPS runs continuously in
@@ -272,6 +273,11 @@ func decideBurst(in burstIn, st *store.BurstState) burstOut {
 	paused := st.Ignored >= burstIgnoredMax && now < st.NextAt
 	sessionOK := sessionsWanted(in.eff) && !in.batteryLow && !in.anchored
 
+	if st.SessionSince != nil && now-st.SessLastAt > sessionGapSecs {
+		// The connection was lost. Only the time up to the last report counts as GPS time, or the gap
+		// (hours) would use up the day's allowance.
+		endSession(st, now, 0)
+	}
 	if st.SessionSince != nil {
 		if mode != 2 {
 			// The phone left Move mode by itself (adapt after 2 min still, downgrade, or by hand): the

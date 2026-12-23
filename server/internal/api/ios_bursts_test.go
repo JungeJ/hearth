@@ -509,6 +509,23 @@ func TestSessionStopsAndLimits(t *testing.T) {
 	}
 }
 
+// Hours without a report in the middle of a session (connection lost) do not count as GPS time.
+func TestSessionGapKeepsAllowance(t *testing.T) {
+	since := bt0
+	st := &store.BurstState{Day: bt0 / 86400, SessionSince: &since, SessLat: 52.0, SessLon: 5.0, SessAcc: 5, SessMovingAt: bt0, SessLastAt: bt0 + 60, SessDisp: 50}
+	late := bt0 + 6*3600
+	if late/86400 != bt0/86400 {
+		t.Fatal("pick a start earlier in the day")
+	}
+	out := decideBurst(bIn(2, 5, func(in *burstIn) {
+		in.now, in.recordedAt, in.lat, in.speed, in.good = late, late, 52.02, spd(5), goodFix(52.0, 5.0, 5)
+	}), st)
+	isCmd(t, out.cmd, 2)
+	if st.SessSecs != 60 || st.SessionSince == nil || *st.SessionSince != late {
+		t.Fatalf("counted %d s, session %v", st.SessSecs, st.SessionSince)
+	}
+}
+
 func TestBurstNeverHidesLateAccurateFixes(t *testing.T) {
 	c := newCoarseEnv(t, "ios")
 	// Queued Move-mode reports uploaded 5 min late (not fresh enough to end a burst) stay visible.
