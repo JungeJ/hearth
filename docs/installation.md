@@ -82,7 +82,7 @@ while they are away; points recorded without a connection are sent later.
    DUCKDNS_TOKEN=your-duckdns-token
    ```
 
-   Then `docker compose up -d --build` as usual. For another provider, replace the module in
+   Then `docker compose up -d` as usual; the first time it also builds Caddy with the DuckDNS module. For another provider, replace the module in
    `deploy/duckdns/Dockerfile` and the `dns` line in `deploy/duckdns/Caddyfile` (see
    [caddy-dns](https://github.com/caddy-dns)).
 3. Set the VPN on the phones to connect by itself away from home, and check it with

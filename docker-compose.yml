@@ -3,7 +3,8 @@ name: hearth
 
 services:
   hearth:
-    image: hearth:local
+    # The ready-made image. To build it yourself instead: docker compose up -d --build
+    image: ghcr.io/jungej/hearth-server:${HEARTH_VERSION:-latest}
     build: .
     # Must own ./data on the host (check with `id -u` and `id -g`).
     user: "${PUID:-1000}:${PGID:-1000}"

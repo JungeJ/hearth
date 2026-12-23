@@ -48,7 +48,7 @@ on your home screen. There is nothing to install from an app store besides OwnTr
 You need:
 
 - A computer that is always on, with [Docker](https://docs.docker.com/engine/install/) including Compose:
-  a Raspberry Pi 4 or 5 (64-bit), a NAS or any Linux server. Building takes about 2 GB of memory and a few minutes.
+  a Raspberry Pi 4 or 5 (64-bit), a NAS or any Linux server (arm64 or amd64).
 - A **host name** that points to it, such as `hearth.example.org`. Phones need HTTPS.
 - Ports 80 and 443 open to the internet. Do you already have a reverse proxy, or do you want Hearth only at
   home or over a VPN? Then read [installation.md](docs/installation.md) first.
@@ -71,7 +71,7 @@ if yours are not 1000, `PUID` and `PGID`.
 **2. Create the keys for notifications**
 
 ```bash
-docker compose build
+docker compose pull
 docker compose run --rm --no-deps --entrypoint hearthctl hearth push gen-vapid
 ```
 
@@ -84,6 +84,11 @@ don't want notifications.
 docker compose up -d
 docker compose ps         # "healthy" after about half a minute
 ```
+
+This downloads the ready-made image
+[`ghcr.io/jungej/hearth-server`](https://github.com/JungeJ/hearth/pkgs/container/hearth-server). Would you rather
+build it from the source yourself? Then use `docker compose build` in step 2 and skip `pull`; building needs about
+2 GB of memory and a few minutes.
 
 **4. Create your account**
 
@@ -112,6 +117,7 @@ Change these in `.env`, then run `docker compose up -d`.
 | `REGISTRATION` | `invite` = new accounts need an invite code (after the first one). `open` = anyone can sign up. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Notifications. Off while empty. |
 | `RETENTION_DEFAULT_DAYS` | Days of history for new families (30). 0 = keep everything. Change it later in the app. |
+| `HEARTH_VERSION` | Stay on one version, such as `v1.0.0`. Empty = the newest. |
 | `HEARTH_PORT` | Port on the host for your own reverse proxy (8080). |
 | `TRUSTED_PROXIES` | Network of your reverse proxy, see [installation.md](docs/installation.md#your-own-reverse-proxy). |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error`. |
@@ -122,8 +128,8 @@ The server has a few more, for special cases: see [config.go](server/internal/co
 ## Updates and backups
 
 ```bash
-deploy/backup.sh                                # backup to data/backups
-git pull && docker compose up -d --build        # update
+deploy/backup.sh                                       # backup to data/backups
+git pull && docker compose pull && docker compose up -d   # update
 ```
 
 Nightly backups, restoring, monitoring and solving problems: [operations.md](docs/operations.md).

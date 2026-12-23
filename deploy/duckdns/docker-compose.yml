@@ -4,6 +4,7 @@ services:
   caddy:
     image: hearth-caddy-duckdns:local
     build: ./deploy/duckdns
+    pull_policy: build
     environment:
       DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?set DUCKDNS_TOKEN in .env}
     volumes:

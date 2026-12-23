@@ -19,13 +19,17 @@ The log never contains coordinates, passwords or tokens.
 ```bash
 deploy/backup.sh
 git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
+
+The [releases page](https://github.com/JungeJ/hearth/releases) lists what changed. If you build Hearth yourself,
+use `docker compose up -d --build` instead of the last two commands.
 
 Hearth also saves a copy of the database in `data/backups/pre-migrate-*.db` before it changes its structure.
 Phones pick up a new version of the web app by themselves ("Update available", or close and reopen it).
 
-**Going back:** `git checkout <previous commit or tag>`, then `docker compose up -d --build`. An older version
+**Going back:** set `HEARTH_VERSION` in `.env` to the previous version, such as `v1.0.0`, then `docker compose up -d`. An older version
 cannot read a newer database structure; if that changed, restore the `pre-migrate` copy or a backup.
 
 ## Backups

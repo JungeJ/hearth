@@ -1,0 +1,59 @@
+name: release
+
+# A tag like v1.2.3 runs all checks and then publishes ghcr.io/jungej/hearth-server for amd64 and arm64,
+# as :v1.2.3 and :latest (a tag with a dash, such as v1.2.3-rc1, does not become :latest).
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/jungej/hearth-server
+    steps:
+      - uses: actions/checkout@v7
+      - id: tags
+        run: |
+          {
+            echo "tags<<END"
+            echo "$IMAGE:$GITHUB_REF_NAME"
+            case "$GITHUB_REF_NAME" in *-*) ;; *) echo "$IMAGE:latest" ;; esac
+            echo END
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          build-args: VERSION=${{ github.ref_name }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=Hearth
+            org.opencontainers.image.description=Private family location sharing on your own server
+            org.opencontainers.image.source=https://github.com/JungeJ/hearth
+            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
+          annotations: |
+            index:org.opencontainers.image.source=https://github.com/JungeJ/hearth
+            index:org.opencontainers.image.description=Private family location sharing on your own server
+            index:org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
