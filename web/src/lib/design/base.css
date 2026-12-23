@@ -1,0 +1,203 @@
+/* Global base styles for the Hearth PWA: reset, native-shell behaviour, utilities. */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+}
+
+html,
+body {
+	height: 100%;
+	background: var(--bg-canvas);
+	color: var(--text-primary);
+	font: var(--type-body);
+	font-feature-settings:
+		'cv11' 1,
+		'ss01' 1;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+	/* Native shell: no rubber-band / pull-to-refresh on app chrome, no tap flash, no callouts. */
+	overscroll-behavior: none;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-touch-callout: none;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+/* Text the user may want to copy stays selectable. */
+input,
+textarea,
+.selectable {
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+	letter-spacing: inherit;
+}
+
+/* Inputs ≥ 16 px so iOS Safari never zooms on focus. */
+input,
+select,
+textarea {
+	font-size: max(16px, 1em);
+}
+
+button {
+	background: none;
+	border: none;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+a {
+	color: var(--accent-ink);
+	text-decoration: none;
+}
+
+svg {
+	display: block;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.tabular {
+	font-variant-numeric: tabular-nums;
+	font-feature-settings: 'tnum' 1;
+}
+
+.mono {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+}
+
+.t-display {
+	font: var(--type-display);
+	letter-spacing: var(--type-display-tracking);
+}
+.t-headline {
+	font: var(--type-headline);
+	letter-spacing: var(--type-headline-tracking);
+}
+.t-title {
+	font: var(--type-title);
+	letter-spacing: var(--type-title-tracking);
+}
+.t-body-strong {
+	font: var(--type-body-strong);
+	letter-spacing: var(--type-body-strong-tracking);
+}
+.t-body {
+	font: var(--type-body);
+}
+.t-label {
+	font: var(--type-label);
+	letter-spacing: var(--type-label-tracking);
+	font-variant-numeric: tabular-nums;
+}
+.t-micro {
+	font: var(--type-micro);
+	letter-spacing: var(--type-micro-tracking);
+	text-transform: uppercase;
+	font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Glass surface floating over the map. */
+.glass {
+	background: var(--bg-glass);
+	-webkit-backdrop-filter: saturate(1.6) blur(18px);
+	backdrop-filter: saturate(1.6) blur(18px);
+	border: 1px solid var(--border-subtle);
+	box-shadow: var(--shadow-floating);
+}
+
+@keyframes hearth-shimmer {
+	0% {
+		background-position: 150% 0;
+	}
+	100% {
+		background-position: -50% 0;
+	}
+}
+
+.skeleton {
+	background: linear-gradient(
+			100deg,
+			transparent 30%,
+			color-mix(in srgb, var(--bg-surface) 55%, transparent) 50%,
+			transparent 70%
+		)
+		var(--bg-surface-alt);
+	background-size: 200% 100%;
+	animation: hearth-shimmer 1.4s var(--ease-standard) infinite;
+	border-radius: var(--radius-small);
+}
+
+/* View Transitions (screen changes): a quick native-feeling cross-fade + lift. */
+::view-transition-old(root) {
+	animation: 180ms var(--ease-standard) both vt-fade-out;
+}
+::view-transition-new(root) {
+	animation: 260ms var(--ease-out) both vt-fade-in;
+}
+@keyframes vt-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes vt-fade-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.995);
+	}
+}
+
+/* prefers-reduced-motion (or the in-app override) disables all motion. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after,
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation-duration: 0.001ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.001ms !important;
+	}
+}
+:root[data-reduced-motion='true'] *,
+:root[data-reduced-motion='true'] *::before,
+:root[data-reduced-motion='true'] *::after {
+	animation-duration: 0.001ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.001ms !important;
+}

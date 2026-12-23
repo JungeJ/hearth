@@ -1,0 +1,14 @@
+*
+!web
+!server
+web/node_modules
+web/build
+web/.svelte-kit
+web/tests
+web/test-results
+web/playwright-report
+server/bin
+server/internal/webapp/dist/*
+!server/internal/webapp/dist/.placeholder
+**/.env
+**/*.db

@@ -1,0 +1,2 @@
+The Hearth PWA build (web/build) is copied here by `make web-embed` before building the server.
+Only this placeholder is committed; without a build, /app serves a short "not built" page.

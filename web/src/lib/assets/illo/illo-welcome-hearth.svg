@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" role="img" aria-label="Welcome to Hearth Illustration — Family paths converging home">
+  <!-- 2-colour flat illustration (Ember #E8703A + Slate #2B2B2E, 2px uniform stroke) -->
+  <rect x="16" y="12" width="288" height="176" rx="24" fill="#F1EDE8"/>
+
+  <!-- Topographic Map Contours -->
+  <path d="M24 146 C76 122 118 164 168 140 C218 116 254 142 296 124" fill="none" stroke="#2B2B2E" stroke-opacity="0.14" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24 68 C82 92 128 48 188 70 C236 88 262 56 296 66" fill="none" stroke="#2B2B2E" stroke-opacity="0.14" stroke-width="2" stroke-linecap="round"/>
+  <line x1="104" y1="12" x2="88" y2="188" stroke="#2B2B2E" stroke-opacity="0.08" stroke-width="2"/>
+  <line x1="226" y1="12" x2="242" y2="188" stroke="#2B2B2E" stroke-opacity="0.08" stroke-width="2"/>
+
+  <!-- 100m Home Geofence Ring -->
+  <circle cx="160" cy="102" r="56" fill="#E8703A" fill-opacity="0.08" stroke="#E8703A" stroke-width="2" stroke-dasharray="6 6"/>
+  <circle cx="160" cy="102" r="36" fill="#E8703A" fill-opacity="0.12"/>
+
+  <!-- Converging Family Member Paths -->
+  <path d="M52 48 Q98 54 128 84" fill="none" stroke="#2B2B2E" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round"/>
+  <path d="M268 56 Q224 72 192 88" fill="none" stroke="#E8703A" stroke-width="2" stroke-linecap="round"/>
+  <path d="M66 154 Q112 150 138 122" fill="none" stroke="#2B2B2E" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Center Home Hearth Icon -->
+  <path d="M138 102 L160 82 L182 102" fill="none" stroke="#2B2B2E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M144 98 V120 H176 V98" fill="#FAF8F6" stroke="#2B2B2E" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M160 94 C165 100 167 105 164 110 C162 113 158 113 156 110 C153 105 155 100 160 94 Z" fill="#E8703A"/>
+
+  <!-- Member Node 1 (Top Left) -->
+  <circle cx="52" cy="48" r="12" fill="#FAF8F6" stroke="#2B2B2E" stroke-width="2"/>
+  <circle cx="52" cy="48" r="5" fill="#2B2B2E"/>
+
+  <!-- Member Node 2 (Top Right — Active Moving) -->
+  <circle cx="268" cy="56" r="14" fill="#FAF8F6" stroke="#E8703A" stroke-width="2"/>
+  <circle cx="268" cy="56" r="6" fill="#E8703A"/>
+
+  <!-- Member Node 3 (Bottom Left) -->
+  <circle cx="66" cy="154" r="12" fill="#FAF8F6" stroke="#2B2B2E" stroke-width="2"/>
+  <circle cx="66" cy="154" r="5" fill="#2B2B2E"/>
+
+  <!-- Privacy Lock Pill at Bottom Right -->
+  <rect x="208" y="144" width="76" height="26" rx="13" fill="#FAF8F6" stroke="#2B2B2E" stroke-width="2"/>
+  <circle cx="223" cy="157" r="4" fill="#E8703A"/>
+  <line x1="233" y1="157" x2="270" y2="157" stroke="#2B2B2E" stroke-width="2" stroke-linecap="round"/>
+</svg>

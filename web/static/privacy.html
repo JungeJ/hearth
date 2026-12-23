@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hearth — Privacy</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.6; color: #2b2b2e; background: #fff; }
+    h1 { font-size: 1.6rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
+    code { background: #f1ede8; padding: .1em .35em; border-radius: 4px; }
+    table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+    th, td { text-align: left; vertical-align: top; padding: .35rem .5rem; border-bottom: 1px solid #e4dfd8; }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e8e4de; background: #1b1b1d; }
+      code { background: #2c2a28; } th, td { border-color: #3a3835; }
+      a { color: #f0a060; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Hearth — Privacy Policy</h1>
+  <p><em>Last updated 14 December 2026. Hearth is a private, self-hosted family service: the
+  “operator” is the family (usually one person) that runs the server. Nobody else, including the
+  authors of the software, has access to it.</em></p>
+
+  <h2>The short version</h2>
+  <ul>
+    <li>Your location and everything else Hearth knows about you lives on <strong>one small
+    computer at home</strong> (a Raspberry Pi). There is no Hearth cloud, no analytics, no
+    advertising and no data sale.</li>
+    <li>Only the members of <strong>your family</strong> in Hearth can see your location, and only
+    while you are sharing. Pausing is enforced by the server, not just hidden in the app.</li>
+    <li>You can download all your data, delete parts of it, or delete your account, in Settings.</li>
+    <li>A few outside services are involved in ordinary ways (map pictures, push notifications,
+    the web address and its certificate). They are listed below, with what each one can see.</li>
+  </ul>
+
+  <h2>What the server stores about you</h2>
+  <table>
+    <tr><th>Data</th><th>Details</th></tr>
+    <tr><td>Account</td><td>Username, display name, avatar colour, time zone, a password hash
+    (Argon2id; the password itself is never stored), sign-in sessions (hashed refresh tokens).</td></tr>
+    <tr><td>Locations</td><td>Latitude and longitude, accuracy, altitude, speed, heading, time, the
+    phone’s battery level, and the original position your phone reported (Hearth may show a point pinned to a place instead).</td></tr>
+    <tr><td>Phones</td><td>Per phone: platform, model, app version, last-seen time, and a device token
+    (stored hashed, used so OwnTracks can sign in). Web-push subscriptions (see below).</td></tr>
+    <tr><td>Places</td><td>The family’s places (name, spot, radius), your arrivals and departures at
+    them, and the activity-feed entries made from them (“Bram arrived at School”).</td></tr>
+    <tr><td>Wi-Fi hints</td><td>If your phone reports the Wi-Fi it is on while you are at a place with
+    Wi-Fi confirmation turned on: the network name (SSID) and a keyed one-way hash of the access point
+    (BSSID). The hash cannot be turned back into the address.</td></tr>
+    <tr><td>Profile photo</td><td>Optional. It is re-encoded on the server to a 256 × 256 image, which
+    removes any hidden metadata such as the GPS position in a camera photo.</td></tr>
+    <tr><td>Settings</td><td>Which notification kinds you mute, your OwnTracks tracking preset, your
+    sharing pause.</td></tr>
+    <tr><td>Server log</td><td>Security events: failed sign-ins and rate-limit hits with the username
+    and IP address. Coordinates, passwords and tokens are never logged.</td></tr>
+  </table>
+
+  <h2>Who can see what</h2>
+  <ul>
+    <li><strong>Members of your family</strong> see your current location, your history, your battery
+    level, your arrivals and departures, and your name and photo. Only the family owner can change
+    the family’s name, history retention, places and invites.</li>
+    <li><strong>While you pause sharing</strong> the server sends nobody your last location, your
+    current place, your trail or your timeline, refuses to export your trail, and discards anything
+    your phone still sends. Your family sees only that sharing is paused.</li>
+    <li><strong>The server operator</strong> (whoever runs the Pi) can technically read the database
+    and backups. Choose a family member you trust to run it.</li>
+    <li>Nobody outside your family, and no other Hearth server, can see any of it.</li>
+  </ul>
+
+  <h2>Outside services that are involved</h2>
+  <table>
+    <tr><th>Service</th><th>Why</th><th>What it can see</th></tr>
+    <tr><td>OpenFreeMap (tiles.openfreemap.org)</td><td>The default “Online” map: map pictures, fonts and
+    styles.</td><td>Your phone’s IP address and which map area you look at. Never your family’s
+    locations or names. Choose the Private map to avoid it.</td></tr>
+    <tr><td>Protomaps (build.protomaps.com)</td><td>Only when the server admin downloads the Private map:
+    the <em>server</em> fetches the chosen areas once.</td><td>The server’s IP address and the areas
+    requested. Phones are not involved.</td></tr>
+    <tr><td>Push services: Google (FCM), Apple, Mozilla or Microsoft, depending on your browser</td>
+    <td>Delivering notifications if you turn them on.</td><td>An opaque address for your browser and an
+    encrypted message that only your phone can read. Notification texts never contain
+    coordinates.</td></tr>
+    <tr><td>Let’s Encrypt (or another certificate authority) and your domain’s DNS provider</td><td>The family’s web address and its HTTPS certificate
+    (issued through a DNS challenge).</td><td>The address of the server and the certificate name. No
+    Hearth data.</td></tr>
+    <tr><td>OwnTracks app</td><td>Your phone’s background location sharing, sent straight to your
+    family’s server.</td><td>It is a separate app with its own settings; Hearth configures it to send
+    only to your server.</td></tr>
+  </table>
+  <p>There are no analytics, advertising or crash-reporting services in the app or the server.</p>
+
+  <h2>How long data is kept</h2>
+  <ul>
+    <li><strong>Location history, arrivals and the activity feed:</strong> as long as the family owner
+    chooses in Settings (7 days, 30 days, 90 days, 1 year or keep everything; new families start at 30
+    days), then deleted automatically. If you are in several families, the shortest setting applies to
+    you.</li>
+    <li><strong>Wi-Fi hints:</strong> 14 days.</li>
+    <li><strong>Backups</strong> of the whole database are made nightly and kept for 14 days; a copy
+    taken before a software upgrade is kept for the last 3 upgrades; a copy made when restoring a backup
+    is kept for 14 days. If you copy backups elsewhere, the same limits should apply there.</li>
+    <li><strong>Sign-in sessions:</strong> until you sign out or delete your account.</li>
+  </ul>
+
+  <h2>Your rights and controls</h2>
+  <ul>
+    <li><strong>Pause</strong> sharing at any time (Settings → My location sharing).</li>
+    <li><strong>Download my data</strong> (Settings → My profile &amp; data): one JSON file with your
+    profile, locations, arrivals, notifications about you, phones, settings and Wi-Fi hints. Your
+    location trail is also available as GPX.</li>
+    <li><strong>Clear history</strong> for a time range, which also removes it for your family.</li>
+    <li><strong>Delete my account</strong> (Settings → Danger zone): your profile, photo, locations,
+    arrivals, the activity-feed entries about you, phones, tokens and sessions are deleted at once and
+    the database overwrites the freed space. A family left with no members is deleted with its places
+    and feed. If you were the owner of a family that still has members, ownership passes to the member
+    who has been in it longest and the family is told.</li>
+    <li><strong>What remains:</strong> backup copies made before the deletion, until they expire (up to
+    14 days, see above), and anything other people exported or saw earlier. Places you created for the
+    family stay with the family without your name.</li>
+  </ul>
+
+  <h2>Security</h2>
+  <p>Traffic is encrypted (HTTPS). Passwords are hashed with Argon2id; sessions use short-lived tokens
+  that are renewed in the background; sign-in and other sensitive requests are rate limited. The
+  server is operated by the family; it can be kept reachable only on the home network or through a VPN, or be exposed to the internet behind HTTPS.</p>
+
+  <h2>Contact</h2>
+  <p>This service is operated by the family that owns the server. Ask the person who invited you.
+  There is no other operator.</p>
+</body>
+</html>

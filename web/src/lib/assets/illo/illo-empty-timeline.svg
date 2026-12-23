@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160" role="img" aria-label="Empty Day Timeline Illustration">
+  <!-- 2-colour flat illustration (Ember #E8703A + Slate #2B2B2E, 2px stroke) -->
+  <rect x="24" y="30" width="192" height="100" rx="20" fill="#F1EDE8"/>
+
+  <!-- Curved Route Trail -->
+  <path d="M52 96 C84 52 146 112 188 64" fill="none" stroke="#2B2B2E" stroke-width="2" stroke-dasharray="5 5" stroke-linecap="round"/>
+
+  <!-- Start Node -->
+  <circle cx="52" cy="96" r="8" fill="#FAF8F6" stroke="#2B2B2E" stroke-width="2"/>
+  <!-- Mid Waypoint -->
+  <circle cx="120" cy="82" r="6" fill="#FAF8F6" stroke="#E8703A" stroke-width="2"/>
+  <!-- End Node -->
+  <circle cx="188" cy="64" r="10" fill="#E8703A" stroke="#FAF8F6" stroke-width="2"/>
+
+  <!-- Timeline Bar Below -->
+  <rect x="48" y="110" width="144" height="8" rx="4" fill="#FAF8F6" stroke="#2B2B2E" stroke-width="2"/>
+  <rect x="50" y="112" width="48" height="4" rx="2" fill="#E8703A"/>
+</svg>

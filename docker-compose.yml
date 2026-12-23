@@ -1,0 +1,79 @@
+# Hearth. Settings come from .env (copy .env.example). See README.md for the installation steps.
+name: hearth
+
+services:
+  hearth:
+    image: hearth:local
+    build: .
+    # Must own ./data on the host (check with `id -u` and `id -g`).
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      BASE_URL: https://${HEARTH_HOST:?set HEARTH_HOST in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      DB_PATH: /data/hearth.db
+      DATA_DIR: /data
+      REGISTRATION: ${REGISTRATION:-open}
+      RETENTION_DEFAULT_DAYS: ${RETENTION_DEFAULT_DAYS:-30}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Reverse proxies whose X-Forwarded-For is believed, so rate limits see the real client address.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.0.0/24}
+      # Keeps the Go heap under the container limit below.
+      GOMEMLIMIT: 200MiB
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:${HEARTH_PORT:-8080}:8080"   # for a reverse proxy on this host
+    restart: unless-stopped
+    mem_limit: 256m
+    # The server only writes to /data, plus SQLite temp files in /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks: [hearth]
+
+  # Optional HTTPS: runs only with COMPOSE_PROFILES=caddy in .env. Leave it off if you already have a
+  # reverse proxy.
+  caddy:
+    profiles: [caddy]
+    image: caddy:2-alpine
+    environment:
+      HEARTH_HOST: ${HEARTH_HOST:?set HEARTH_HOST in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on: [hearth]
+    logging: *logging
+    networks: [hearth]
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+
+networks:
+  hearth:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24   # fixed, so TRUSTED_PROXIES can name it

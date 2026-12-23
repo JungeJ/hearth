@@ -1,0 +1,10 @@
+# Add to the main file with COMPOSE_FILE=docker-compose.yml:deploy/duckdns/docker-compose.yml in .env.
+# Paths are relative to the repository root.
+services:
+  caddy:
+    image: hearth-caddy-duckdns:local
+    build: ./deploy/duckdns
+    environment:
+      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?set DUCKDNS_TOKEN in .env}
+    volumes:
+      - ./deploy/duckdns/Caddyfile:/etc/caddy/Caddyfile:ro

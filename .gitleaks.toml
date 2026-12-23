@@ -1,0 +1,13 @@
+# gitleaks config: default rules plus an allow-list for test-only credentials.
+# Fingerprint ignores (.gitleaksignore) break when PRs are squash-merged (new commit hashes),
+# so test files are allow-listed by path instead. Never put real secrets in these files.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Throw-away credentials for local test servers and smoke tests"
+paths = [
+  '''^web/tests/''',
+  '''^deploy/smoke\.sh$''',
+  '''^server/.*_test\.go$''',
+]

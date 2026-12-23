@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432" width="432" height="432" role="img" aria-label="Hearth Android 13+ Monochrome Themed Icon">
+  <!-- Single-channel monochrome silhouette using compound path with evenodd fill-rule -->
+  <path fill="#000000" fill-rule="evenodd"
+        d="M216 100
+           C216 100 284 160 300 224
+           C312 276 278 336 216 348
+           C154 336 120 276 132 224
+           C144 174 186 132 200 116
+           C196 142 206 160 220 172
+           C217 146 216 100 216 100 Z
+           M152 264
+           L216 208
+           L252 239
+           L252 216
+           L268 216
+           L268 252
+           L280 264
+           L264 264
+           L264 328
+           L168 328
+           L168 264
+           Z
+           M216 248
+           C230 248 241 259 241 273
+           C241 292 216 314 216 314
+           C216 314 191 292 191 273
+           C191 259 202 248 216 248 Z
+           M216 264
+           A9 9 0 1 0 216 282
+           A9 9 0 1 0 216 264 Z"/>
+</svg>

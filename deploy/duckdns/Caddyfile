@@ -1,0 +1,11 @@
+# HTTPS for a Hearth that is only reachable at home or over a VPN (see docs/installation.md).
+{$HEARTH_HOST} {
+	tls {
+		dns duckdns {$DUCKDNS_TOKEN}
+		# For a name below your DuckDNS name (hearth.example.duckdns.org) add:
+		# override_domain example.duckdns.org
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	encode zstd gzip
+	reverse_proxy hearth:8080
+}

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Hearth App Icon">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="62%" r="58%">
+      <stop offset="0%" stop-color="#2B2523"/>
+      <stop offset="55%" stop-color="#1E1F23"/>
+      <stop offset="100%" stop-color="#16171A"/>
+    </radialGradient>
+    <linearGradient id="emberGrad" x1="50%" y1="8%" x2="50%" y2="92%">
+      <stop offset="0%" stop-color="#F7A166"/>
+      <stop offset="45%" stop-color="#E8703A"/>
+      <stop offset="100%" stop-color="#C25325"/>
+    </linearGradient>
+    <linearGradient id="innerWarmth" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFD2A6" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#F08A52" stop-opacity="0.2"/>
+    </linearGradient>
+    <filter id="softDrop" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="20" stdDeviation="28" flood-color="#000000" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle Container -->
+  <rect x="0" y="0" width="1024" height="1024" rx="228" ry="228" fill="url(#bgGlow)"/>
+  <!-- 2px Subtle Warm Inner Rim -->
+  <rect x="3" y="3" width="1018" height="1018" rx="225" ry="225" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="6"/>
+
+  <!-- Subtle Map Contour Ring (Cartographic Whisper) -->
+  <circle cx="512" cy="576" r="340" fill="none" stroke="#E8703A" stroke-opacity="0.08" stroke-width="4" stroke-dasharray="12 18"/>
+  <circle cx="512" cy="576" r="260" fill="none" stroke="#E8703A" stroke-opacity="0.11" stroke-width="3"/>
+
+  <!-- Sculpted Ember Flame with Negative-Space Roofline Silhouette -->
+  <g filter="url(#softDrop)">
+    <!-- Outer Flame Body -->
+    <path d="M512 148
+             C512 148 696 310 738 492
+             C772 638 678 812 512 848
+             C346 812 252 638 286 492
+             C318 354 432 238 468 194
+             C456 266 484 316 520 346
+             C514 274 512 148 512 148 Z"
+          fill="url(#emberGrad)"/>
+
+    <!-- Secondary Warm Flame Crest Highlight -->
+    <path d="M512 234
+             C578 326 654 434 666 538
+             C676 626 622 720 512 752
+             C402 720 348 626 358 538
+             C368 446 438 340 512 234 Z"
+          fill="url(#innerWarmth)" opacity="0.35"/>
+
+    <!-- Negative-Space Pitched House Roofline + Hearth Core -->
+    <path d="M332 612
+             L512 456
+             L612 542
+             L612 478
+             L656 478
+             L656 580
+             L692 612
+             L648 612
+             L648 796
+             C606 826 560 844 512 852
+             C464 844 418 826 376 796
+             L376 612
+             Z"
+          fill="#1B1C20"/>
+
+    <!-- Glowing Hearth Window / Location Pin Heart inside the House -->
+    <path d="M512 564
+             C550 564 580 594 580 632
+             C580 682 512 746 512 746
+             C512 746 444 682 444 632
+             C444 594 474 564 512 564 Z"
+          fill="url(#emberGrad)"/>
+    <circle cx="512" cy="630" r="24" fill="#FAF8F6"/>
+  </g>
+</svg>

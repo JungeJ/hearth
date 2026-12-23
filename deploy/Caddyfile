@@ -1,0 +1,6 @@
+# HTTPS for Hearth with an automatic Let's Encrypt certificate (docker-compose.yml, profile "caddy").
+{$HEARTH_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	encode zstd gzip
+	reverse_proxy hearth:8080
+}

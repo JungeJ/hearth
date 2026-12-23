@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432" width="432" height="432" role="img" aria-label="Hearth Android Adaptive Icon Foreground (108dp grid, 66dp safe zone)">
+  <!--
+    Android Adaptive Icon Foreground Spec:
+    Canvas: 108x108 dp (432x432 px @ xxxhdpi)
+    Safe zone: center 66x66 dp (264x264 px, from x=84..348, y=84..348)
+  -->
+  <defs>
+    <linearGradient id="fgEmber" x1="50%" y1="15%" x2="50%" y2="85%">
+      <stop offset="0%" stop-color="#F7A166"/>
+      <stop offset="50%" stop-color="#E8703A"/>
+      <stop offset="100%" stop-color="#C25325"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Flame + Negative Space Roofline strictly inside 264x264 safe zone -->
+  <g transform="translate(216, 218)">
+    <!-- Outer Flame -->
+    <path d="M0 -118
+             C0 -118 68 -58 84 6
+             C96 58 62 118 0 130
+             C-62 118 -96 58 -84 6
+             C-72 -44 -30 -86 -16 -102
+             C-20 -76 -10 -58 4 -46
+             C1 -72 0 -118 0 -118 Z"
+          fill="url(#fgEmber)"/>
+
+    <!-- Negative-Space Roofline Cutout -->
+    <path d="M-64 46
+             L0 -10
+             L36 21
+             L36 -2
+             L52 -2
+             L52 34
+             L64 46
+             L48 46
+             L48 112
+             C33 122 17 128 0 131
+             C-17 128 -33 122 -48 112
+             L-48 46
+             Z"
+          fill="#1E1F23"/>
+
+    <!-- Inner Hearth Pin -->
+    <path d="M0 30
+             C14 30 25 41 25 55
+             C25 74 0 96 0 96
+             C0 96 -25 74 -25 55
+             C-25 41 -14 30 0 30 Z"
+          fill="url(#fgEmber)"/>
+    <circle cx="0" cy="54" r="9" fill="#FAF8F6"/>
+  </g>
+</svg>

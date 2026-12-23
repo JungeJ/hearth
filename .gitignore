@@ -1,0 +1,32 @@
+# Go
+server/bin/
+*.test
+*.out
+coverage/
+server/coverage.out
+server/coverage.html
+
+# Runtime data & secrets
+/data/
+.env
+*.db
+*.db-wal
+*.db-shm
+*.db.gz
+
+# Web (PWA)
+web/node_modules/
+web/build/
+web/.svelte-kit/
+server/internal/webapp/dist/*
+!server/internal/webapp/dist/.placeholder
+
+# Node / tooling
+node_modules/
+.npm/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" width="240" height="160" role="img" aria-label="Empty Places Illustration">
+  <!-- 2-colour flat illustration (Ember #E8703A + Slate #2B2B2E, 2px stroke) -->
+  <!-- Folded Map Base -->
+  <path d="M36 42 L88 26 L152 42 L204 26 V122 L152 138 L88 122 L36 138 Z" fill="#F1EDE8" stroke="#2B2B2E" stroke-width="2" stroke-linejoin="round"/>
+  <line x1="88" y1="26" x2="88" y2="122" stroke="#2B2B2E" stroke-opacity="0.2" stroke-width="2"/>
+  <line x1="152" y1="42" x2="152" y2="138" stroke="#2B2B2E" stroke-opacity="0.2" stroke-width="2"/>
+
+  <!-- Geofence Radius Disc -->
+  <circle cx="120" cy="84" r="34" fill="#E8703A" fill-opacity="0.14" stroke="#E8703A" stroke-width="2" stroke-dasharray="5 5"/>
+
+  <!-- Teardrop Place Pin -->
+  <path d="M120 40 C134 40 145 51 145 65 C145 83 120 104 120 104 C120 104 95 83 95 65 C95 51 106 40 120 40 Z" fill="#FAF8F6" stroke="#2B2B2E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Home Roof inside Pin -->
+  <path d="M110 66 L120 57 L130 66" fill="none" stroke="#E8703A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="113" y="66" width="14" height="10" fill="none" stroke="#2B2B2E" stroke-width="2" stroke-linejoin="round"/>
+</svg>

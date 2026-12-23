@@ -1,0 +1,4 @@
+{"_type":"cmd","action":"setWaypoints","waypoints":{"_type":"waypoints","waypoints":[
+  {"_type":"waypoint","desc":"Home","lat":52.370216,"lon":4.895168,"rad":150,"tst":1765000000},
+  {"_type":"waypoint","desc":"School","lat":52.365800,"lon":4.884100,"rad":100,"tst":1765000001}
+]}}

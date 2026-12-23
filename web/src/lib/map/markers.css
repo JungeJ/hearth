@@ -1,0 +1,357 @@
+/* MemberMarker + PlacePin. Loaded with the map chunk. */
+
+.hm {
+	--mk: var(--ok);
+	--mk-tint: var(--ok-tint);
+	position: absolute; /* must stay absolute: MapLibre positions markers by transform */
+	width: 48px;
+	height: 48px;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	outline: none;
+}
+.hm[data-state='stale'] {
+	--mk: var(--warn);
+}
+.hm[data-state='offline'] {
+	--mk: var(--err);
+}
+.hm[data-state='paused'] {
+	--mk: var(--paused);
+}
+.hm[data-state='web'] {
+	--mk: var(--web);
+}
+
+.hm > * {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	pointer-events: none;
+}
+
+/* 1. Accuracy disc — geographic radius, ≥ 18 px, 12% fill / 25% stroke. */
+.hm-acc {
+	width: var(--acc-d, 36px);
+	height: var(--acc-d, 36px);
+	margin: calc(var(--acc-d, 36px) / -2) 0 0 calc(var(--acc-d, 36px) / -2);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--mk) 12%, transparent);
+	border: 1px solid color-mix(in srgb, var(--mk) 28%, transparent);
+	transition:
+		width 300ms var(--ease-out),
+		height 300ms var(--ease-out),
+		margin 300ms var(--ease-out);
+}
+.hm[data-state='paused'] .hm-acc,
+.hm.hm--zooming .hm-acc {
+	transition: none;
+}
+.hm[data-state='paused'] .hm-acc {
+	display: none;
+}
+
+/* 2. Heading cone (moving + heading known). */
+.hm-cone {
+	width: 108px;
+	height: 108px;
+	margin: -54px 0 0 -54px;
+	border-radius: 50%;
+	background: conic-gradient(
+		from -28deg,
+		color-mix(in srgb, var(--mk) 42%, transparent) 0deg,
+		color-mix(in srgb, var(--mk) 42%, transparent) 56deg,
+		transparent 56deg
+	);
+	-webkit-mask: radial-gradient(circle, #000 18%, rgba(0, 0, 0, 0.55) 40%, transparent 70%);
+	mask: radial-gradient(circle, #000 18%, rgba(0, 0, 0, 0.55) 40%, transparent 70%);
+	transform: rotate(var(--heading, 0deg));
+	transition: transform 600ms var(--ease-out);
+	display: none;
+}
+.hm.has-heading[data-state='moving'] .hm-cone {
+	display: block;
+}
+
+/* 3. Breathing pulse ring (moving). */
+.hm-pulse {
+	width: 58px;
+	height: 58px;
+	margin: -29px 0 0 -29px;
+	border-radius: 50%;
+	border: 2px solid var(--mk);
+	opacity: 0;
+	display: none;
+}
+.hm[data-state='moving'] .hm-pulse,
+.hm[data-state='web'] .hm-pulse {
+	display: block;
+	animation: hm-breathe 2000ms var(--ease-standard) infinite;
+}
+@keyframes hm-breathe {
+	0% {
+		transform: scale(1);
+		opacity: 0.65;
+	}
+	100% {
+		transform: scale(1.32);
+		opacity: 0;
+	}
+}
+
+/* Ping radar wave. */
+.hm-wave {
+	width: 48px;
+	height: 48px;
+	margin: -24px 0 0 -24px;
+	border-radius: 50%;
+	border: 2.5px solid var(--accent);
+	opacity: 0;
+}
+.hm.hm--ping .hm-wave {
+	animation: hm-wave 1100ms cubic-bezier(0.16, 1, 0.3, 1) 3;
+}
+@keyframes hm-wave {
+	0% {
+		transform: scale(0.9);
+		opacity: 0.9;
+	}
+	100% {
+		transform: scale(2.8);
+		opacity: 0;
+	}
+}
+
+/* 4–5. Pin body: surface cuff, semantic ring, avatar core, tail. */
+.hm-body {
+	width: 48px;
+	height: 48px;
+	margin: -24px 0 0 -24px;
+	transform-origin: 50% 60%;
+	transition: transform 220ms var(--ease-out-back);
+}
+.hm.is-selected .hm-body {
+	transform: scale(1.08);
+}
+.hm-body > * {
+	position: absolute;
+}
+.hm-tail {
+	left: 50%;
+	bottom: -5px;
+	width: 12px;
+	height: 12px;
+	margin-left: -6px;
+	background: var(--marker-cuff);
+	border-right: 2px solid var(--mk);
+	border-bottom: 2px solid var(--mk);
+	border-bottom-right-radius: 3px;
+	transform: rotate(45deg);
+	box-shadow: var(--shadow-marker);
+}
+.hm-pin {
+	inset: 0;
+	border-radius: 50%;
+	background: var(--marker-cuff);
+	border: 2px solid var(--mk);
+	box-shadow: var(--shadow-marker);
+	display: grid;
+	place-items: center;
+}
+.hm[data-state='stale'] .hm-pin {
+	border-style: dashed;
+}
+.hm.is-selected .hm-pin {
+	border: 3px solid var(--accent);
+	box-shadow:
+		0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent),
+		var(--shadow-marker);
+}
+.hm.is-selected .hm-tail {
+	border-color: var(--accent);
+	border-width: 3px;
+}
+.hm-core {
+	position: relative;
+	width: 38px;
+	height: 38px;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	background: var(--av, var(--avatar-0));
+	background-size: cover;
+	background-position: center;
+	color: #fff;
+	font:
+		700 14px/1 var(--font-sans),
+		sans-serif;
+	letter-spacing: 0.2px;
+	overflow: hidden;
+}
+.hm-core::before {
+	content: attr(data-ini);
+}
+.hm[data-state='paused'] .hm-core {
+	filter: grayscale(1);
+}
+.hm[data-state='offline'] .hm-core {
+	opacity: 0.5;
+}
+.hm[data-state='stale'] .hm-core {
+	filter: saturate(0.8);
+}
+
+/* 6. Sub-badge. */
+.hm-badge {
+	right: -4px;
+	top: -3px;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: var(--mk);
+	color: #fff;
+	border: 2px solid var(--marker-cuff);
+	display: none;
+	place-items: center;
+}
+.hm-badge svg {
+	width: 10px;
+	height: 10px;
+}
+.hm.has-badge .hm-badge {
+	display: grid;
+}
+.hm[data-badge='place'] .hm-badge {
+	top: auto;
+	bottom: -2px;
+}
+.hm-paused {
+	left: 50%;
+	bottom: -10px;
+	transform: translateX(-50%);
+	height: 16px;
+	padding: 0 6px;
+	border-radius: 8px;
+	background: var(--marker-pill);
+	color: var(--marker-pill-text);
+	font:
+		700 8.5px/16px var(--font-sans),
+		sans-serif;
+	letter-spacing: 0.6px;
+	display: none;
+	white-space: nowrap;
+}
+.hm[data-state='paused'] .hm-paused {
+	display: block;
+}
+
+/* Selected callout pill. */
+.hm-callout::before {
+	content: attr(data-text);
+}
+.hm-callout {
+	transform: translate(-50%, -54px) scale(0.9);
+	opacity: 0;
+	height: 24px;
+	padding: 0 10px;
+	border-radius: 12px;
+	background: var(--marker-pill);
+	color: var(--marker-pill-text);
+	font:
+		600 12px/24px var(--font-sans),
+		sans-serif;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	box-shadow: var(--shadow-marker);
+	transition:
+		opacity 180ms var(--ease-out),
+		transform 220ms var(--ease-out-back);
+}
+.hm.is-selected .hm-callout {
+	opacity: 1;
+	transform: translate(-50%, -58px) scale(1);
+}
+
+/* Place pin: teardrop with category icon + name label. */
+.hp {
+	position: absolute;
+	width: 30px;
+	height: 38px;
+	pointer-events: none;
+}
+.hp > * {
+	transition: opacity var(--dur-base) var(--ease-out);
+}
+.hp.is-occupied > * {
+	opacity: 0;
+}
+.hp-drop {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 30px;
+	height: 30px;
+	border-radius: 50% 50% 50% 4px;
+	transform: rotate(-45deg);
+	background: var(--bg-surface);
+	border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+	box-shadow: var(--shadow-marker);
+}
+.hp-icon {
+	position: absolute;
+	left: 4px;
+	top: 4px;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--accent);
+	color: var(--text-on-accent);
+	display: grid;
+	place-items: center;
+}
+.hp-icon svg {
+	width: 13px;
+	height: 13px;
+}
+.hp-label {
+	position: absolute;
+	left: 50%;
+	top: 40px;
+	transform: translateX(-50%);
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--bg-glass);
+	border: 1px solid var(--border-subtle);
+	color: var(--text-primary);
+	font:
+		600 11px/16px var(--font-sans),
+		sans-serif;
+	white-space: nowrap;
+	-webkit-backdrop-filter: blur(8px);
+	backdrop-filter: blur(8px);
+}
+
+/* Trail scrub cursor (member detail). */
+.hscrub {
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: var(--bg-surface);
+	border: 4px solid var(--accent);
+	box-shadow:
+		0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent),
+		var(--shadow-marker);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.hm *,
+	.hm {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+
+/* MapLibre canvas focus ring off (the app manages focus on markers). */
+.maplibregl-canvas:focus {
+	outline: none;
+}

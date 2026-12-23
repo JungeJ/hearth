@@ -1,0 +1,7 @@
+[
+  {"_type":"card","tid":"BO","name":"Bob Example","face":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="},
+  {"_type":"location","tid":"BO","topic":"hearth/bob/pixel","lat":52.373092,"lon":4.892453,"tst":1765540860,"acc":18,"batt":64},
+  {"_type":"card","tid":"CA","name":"Carol Example","face":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="},
+  {"_type":"location","tid":"CA","topic":"hearth/carol/iphone","lat":52.368410,"lon":4.903500,"tst":1765539000,"acc":30,"batt":91},
+  {"_type":"cmd","action":"reportLocation"}
+]

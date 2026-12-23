@@ -1,0 +1,1963 @@
+openapi: 3.0.3
+info:
+  title: Hearth API
+  description: >
+    Private family location-sharing server. All timestamps are Unix seconds (UTC).
+    Auth is a short-lived JWT access token (Authorization: Bearer) plus opaque rotating
+    refresh tokens. The WebSocket endpoint uses one-time tickets (see /ws-ticket).
+  version: 1.0.0
+  license:
+    name: PolyForm Noncommercial 1.0.0
+    url: https://polyformproject.org/licenses/noncommercial/1.0.0
+
+servers:
+  - url: https://hearth.example.org/api/v1
+    description: Family server
+  - url: http://localhost:8080/api/v1
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ---------------------------------------------------------------- auth
+  /auth/register:
+    post:
+      summary: Register a user (first user becomes server admin)
+      description: |
+        Rate limited per client address (429 `rate_limited`). When `GET /config` reports
+        `registration: invite`, every account after the first needs a valid family `invite_code`; the
+        new user joins that family atomically and the code is consumed (403 `invite_required` otherwise).
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tokens' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/login:
+    post:
+      summary: Sign in
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tokens' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token (late reuse revokes all sessions)
+      description: |
+        Atomic rotation. Presenting a token again within 60 s of its rotation (two tabs, a lost
+        response) is accepted and yields a fresh token without revoking anything; presenting it
+        later is treated as theft and revokes every session of the user.
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tokens' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout:
+    post:
+      summary: Revoke a refresh token
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '204': { description: Revoked }
+
+  # ------------------------------------------------------------------ me
+  /me:
+    get:
+      summary: Current user, memberships, device, server hints
+      tags: [account]
+      responses:
+        '200':
+          description: Me
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      summary: Update profile
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    delete:
+      summary: Delete account and all data (cascade)
+      description: >
+        Removes the user and everything that names them in one transaction: locations, devices, tokens,
+        push subscriptions, place events, feed entries they caused (and pings that targeted them),
+        Wi-Fi sightings, `created_by`/`added_by` on places. A family left without members is deleted
+        with its places and feed; a family whose only owner deletes the account passes ownership to
+        its longest-standing member (feed entry `owner_changed`); when the deleted user was the server
+        admin the oldest remaining user becomes admin.
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteAccountRequest' }
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /me/export:
+    get:
+      summary: Download everything the server stores about me (JSON attachment)
+      description: >
+        `hearth-my-data-YYYY-MM-DD.json`, streamed. Sections: profile (no password hash), memberships,
+        locations (every stored column incl. accuracy, speed, heading, altitude, battery and the
+        phone's raw fix when the point was pinned to a place), place_events, notifications (feed
+        entries I caused), devices (with OwnTracks settings), device_tokens (metadata only, never the
+        secret), push_subscriptions (endpoint host only, no keys), wifi_sightings (SSID + time, no
+        hashes) and push_prefs. Limited to 3 downloads per hour.
+      tags: [account]
+      responses:
+        '200':
+          description: The export
+          headers:
+            Content-Disposition: { schema: { type: string }, description: 'attachment; filename="hearth-my-data-YYYY-MM-DD.json"' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyExport' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /me/avatar:
+    put:
+      summary: Upload an avatar image (the server re-encodes it to a 256x256 PNG)
+      description: >
+        Max 512 KB, PNG or JPEG, at most 4096x4096 pixels (16 M pixels); the header is checked before
+        any decoding. The server centre-crops and re-encodes to a 256x256 PNG, which also removes
+        EXIF/GPS and every other metadata block. `GET /avatars/{uid}` therefore always serves `image/png`.
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema: { type: string, format: binary }
+          image/jpeg:
+            schema: { type: string, format: binary }
+      responses:
+        '204': { description: Stored }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { description: Image too large (max 512 KB) }
+    delete:
+      summary: Remove the photo (members see initials again)
+      tags: [account]
+      responses:
+        '204': { description: Removed (also when there was none) }
+
+  /avatars/{uid}:
+    get:
+      summary: Family-scoped avatar image (versioned, cacheable)
+      tags: [account]
+      parameters:
+        - { name: uid, in: path, required: true, schema: { type: string } }
+        - { name: v, in: query, required: false, schema: { type: integer }, description: avatar version cache-buster }
+      responses:
+        '200':
+          description: Image bytes
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '304': { description: Not modified }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /me/locations:
+    delete:
+      summary: Delete own history within a range
+      description: Both `from` and `to` are inclusive here (unlike `/members/{uid}/history`).
+      tags: [account]
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: integer, format: int64 } }
+        - { name: to, in: query, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /me/device:
+    put:
+      summary: Register/refresh this device
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceUpdate' }
+      responses:
+        '200':
+          description: Device
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+
+  /me/sharing:
+    put:
+      summary: Pause or resume location sharing
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SharingState' }
+      responses:
+        '204': { description: Updated }
+
+  /me/heartbeat:
+    post:
+      summary: Lightweight presence + battery check-in; returns pending pings and unread feed
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HeartbeatRequest' }
+      responses:
+        '200':
+          description: Pending work for the phone
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HeartbeatResponse' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /me/device-tokens:
+    get:
+      summary: List this user's OwnTracks device tokens (never returns the secret)
+      tags: [account]
+      responses:
+        '200':
+          description: Device tokens, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DeviceToken' }
+    post:
+      summary: Connect a phone — issue an OwnTracks device token and its setup payload
+      description: >
+        The token is returned exactly once. Connecting a phone of the same platform again
+        replaces the previous phone of that platform (its tokens are revoked).
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceTokenCreate' }
+      responses:
+        '201':
+          description: Token + OwnTracks setup payload (shown once)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceTokenCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /me/device-tokens/{id}:
+    delete:
+      summary: Revoke a device token ("lost phone")
+      tags: [account]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Revoked }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /me/device-tokens/{id}/settings:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: A connected phone's OwnTracks tracking settings and delivery status
+      description: Own, non-revoked phones only; anything else is 404.
+      tags: [account]
+      responses:
+        '200':
+          description: Effective settings, limits and delivery status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnTracksSettings' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Change a phone's tracking preset or custom settings
+      description: >
+        The server delivers the full allow-listed set as an OwnTracks `setConfiguration` command on
+        the phone's next post. Only allow-listed keys within their limits are accepted; connection
+        keys can never be set. `live_hours` (1, 2, 4 or 8) is required with preset `live` and
+        refused otherwise; `settings` is accepted only with preset `custom`.
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OwnTracksSettingsUpdate' }
+      responses:
+        '200':
+          description: The new effective settings (status `pending` until delivered)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OwnTracksSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /me/push-subscriptions:
+    post:
+      summary: Register (or refresh) a Web Push subscription for this browser
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushSubscriptionIn' }
+      responses:
+        '204': { description: Stored }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    delete:
+      summary: Remove a Web Push subscription by endpoint
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint: { type: string }
+      responses:
+        '204': { description: Removed (also when it did not exist) }
+
+  /me/push-prefs:
+    get:
+      summary: Which kinds of Web Push this user receives (all on by default)
+      tags: [account]
+      responses:
+        '200':
+          description: Toggles
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushPrefs' }
+    put:
+      summary: Replace the Web Push toggles (arrivals/departures, pings, battery); filtered server-side
+      tags: [account]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushPrefs' }
+      responses:
+        '200':
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushPrefs' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /me/pings/{id}:
+    get:
+      summary: One ping request addressed to me (the share screen opened from the push notification)
+      tags: [locations]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Ping
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PingInfo' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /owntracks:
+    post:
+      summary: OwnTracks HTTP-mode ingest
+      description: >
+        Accepts one OwnTracks JSON message. Only `_type: location` is stored (through the same
+        pipeline as POST /locations); every other `_type` is acknowledged and ignored. The response
+        is a JSON array of OwnTracks messages: family members' locations, cards when the family's
+        card set changed, and a `reportLocation` command when a ping is pending.
+        Authentication is HTTP Basic with the username and a per-device token; account passwords
+        and JWTs are rejected here.
+      tags: [locations]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OwnTracksMessage' }
+      responses:
+        '200':
+          description: OwnTracks messages for the phone (may be empty)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OwnTracksMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ------------------------------------------------------------ families
+  /families:
+    post:
+      summary: Create a family (caller becomes owner)
+      tags: [families]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateFamilyRequest' }
+      responses:
+        '201':
+          description: Family
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Family' }
+
+  /families/{id}:
+    put:
+      summary: Update family settings (owner)
+      tags: [families]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateFamilyRequest' }
+      responses:
+        '200':
+          description: Family
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Family' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /families/{id}/invite:
+    post:
+      summary: Create a single-use invite code (owner)
+      tags: [families]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+      responses:
+        '201':
+          description: Invite
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invite' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /families/join:
+    post:
+      summary: Join a family with an invite code
+      tags: [families]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JoinRequest' }
+      responses:
+        '200':
+          description: Joined family
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Family' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /join-info:
+    get:
+      summary: Public invite preview (family name only)
+      security: []
+      tags: [families]
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JoinInfo' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /families/{id}/members:
+    get:
+      summary: Family members with last known state
+      tags: [families]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemberList' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /families/{id}/members/{uid}:
+    delete:
+      summary: Remove a member (owner, or leave yourself)
+      description: >
+        Removes the member and their traces in that family (their feed entries, place events, Wi-Fi
+        sightings; `created_by` on places is blanked). The last member leaving deletes the family; an
+        owner leaving while others remain passes ownership to the longest-standing member.
+      tags: [families]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { name: uid, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # -------------------------------------------------------------- places
+  /families/{id}/places:
+    get:
+      summary: List places
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+      responses:
+        '200':
+          description: Places
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaceList' }
+    post:
+      summary: Create a place (any family member)
+      description: >
+        `audience` is `all` (default) or `some`; for `some`, `member_ids` must all be current members of the
+        family (an empty list means the place applies to nobody). Any family member may create, edit and
+        delete any place of the family.
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceInput' }
+      responses:
+        '201':
+          description: Place
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Place' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /places/{id}:
+    put:
+      summary: Update a place (any family member)
+      description: >
+        Members who are inside the place but no longer in its audience are cleared from it silently
+        (no exit event, no notification).
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/PlaceId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceInput' }
+      responses:
+        '200':
+          description: Place
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Place' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Delete a place (any family member)
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/PlaceId' }
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /places/{id}/stats:
+    get:
+      summary: Per-member dwell time at a place for a date (member's local tz)
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/PlaceId' }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Stats
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaceStats' }
+
+  /places/{id}/wifi:
+    get:
+      summary: Wi-Fi networks anchored to a place (any family member)
+      description: >
+        A phone on an anchored network counts as inside the place. One entry per network
+        name (SSID): `access_points` counts the BSSIDs anchored for it. Only keyed hashes of BSSIDs are
+        stored; `id` is an opaque id (hidden or empty names stay one entry per access point, labelled
+        "Unnamed network"). A new access point of an anchored network seen near the place is added
+        automatically.
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/PlaceId' }
+      responses:
+        '200':
+          description: Anchors
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaceWifiList' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Anchor a suggested network to the place (any family member; adds all its access points)
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/PlaceId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [suggestion_id]
+              properties:
+                suggestion_id: { type: string }
+      responses:
+        '201':
+          description: Anchor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaceWifi' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /places/{id}/wifi/{wifiId}:
+    delete:
+      summary: Remove a Wi-Fi network from the place (any family member; removes all its access points)
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/PlaceId' }
+        - { name: wifiId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /places/{id}/wifi/suggestions:
+    get:
+      summary: Networks family phones reported while inside the place in the last 14 days
+      tags: [places]
+      parameters:
+        - { $ref: '#/components/parameters/PlaceId' }
+      responses:
+        '200':
+          description: Suggestions, most seen first (networks already anchored are left out)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WifiSuggestionList' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /families/{id}/events:
+    get:
+      summary: Merged activity feed (place events + notifications), newest first
+      tags: [feed]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { name: since, in: query, required: false, schema: { type: integer, format: int64 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: mark_read, in: query, required: false, schema: { type: boolean, default: false }, description: Marks the feed read up to now (clears the unread badge) }
+      responses:
+        '200':
+          description: Feed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedList' }
+
+  # ----------------------------------------------------------- locations
+  /locations:
+    post:
+      summary: Ingest a batch of location points (native engines, web check-in)
+      tags: [locations]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationBatch' }
+      responses:
+        '200':
+          description: Ingest result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /members/{uid}/location:
+    get:
+      summary: Last known location + fresh state
+      tags: [locations]
+      parameters:
+        - { $ref: '#/components/parameters/MemberId' }
+      responses:
+        '200':
+          description: Member summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemberSummary' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /members/{uid}/history:
+    get:
+      summary: Downsampled history
+      tags: [locations]
+      parameters:
+        - { $ref: '#/components/parameters/MemberId' }
+        - { name: from, in: query, required: true, schema: { type: integer, format: int64 }, description: "unix seconds, inclusive" }
+        - { name: to, in: query, required: true, schema: { type: integer, format: int64 }, description: 'unix seconds, EXCLUSIVE (a day is [start, next midnight))' }
+        - { name: max_points, in: query, required: false, schema: { type: integer, default: 1000, maximum: 2000 } }
+      responses:
+        '200':
+          description: Points
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/History' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /members/{uid}/timeline:
+    get:
+      summary: Day timeline blocks in the member's timezone
+      tags: [locations]
+      parameters:
+        - { $ref: '#/components/parameters/MemberId' }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Timeline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Timeline' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /members/{uid}/export:
+    get:
+      summary: Export history (GPX or JSON)
+      tags: [locations]
+      parameters:
+        - { $ref: '#/components/parameters/MemberId' }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [gpx, json], default: gpx } }
+        - { name: from, in: query, required: false, schema: { type: integer, format: int64 }, description: "unix seconds, inclusive" }
+        - { name: to, in: query, required: false, schema: { type: integer, format: int64 }, description: 'unix seconds, EXCLUSIVE' }
+      responses:
+        '200':
+          description: File
+          content:
+            application/gpx+xml:
+              schema: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/History' }
+        '403': { description: The member has paused sharing (nothing is exported for others), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /members/{uid}/ping:
+    post:
+      summary: Request a fresh location fix from a member (uniform ping)
+      description: |
+        Queues the OwnTracks `reportLocation` command and sends a Web Push to the member. Nothing is
+        sent (200) when their location is under 2 minutes old (`fresh`) or sharing is paused
+        (`paused`). A ping stays open 10 minutes; the first arrival (OwnTracks `t:"r"` or a
+        `source: "web"` point) fulfils it.
+      tags: [locations]
+      parameters:
+        - { $ref: '#/components/parameters/MemberId' }
+      responses:
+        '200':
+          description: Nothing sent (`fresh` or `paused`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PingResult' }
+        '202':
+          description: Ping sent (or the already-open ping reused)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PingResult' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # --------------------------------------------------------------- ws
+  /ws-ticket:
+    post:
+      summary: One-time WebSocket ticket (60 s TTL)
+      tags: [ws]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WSTicketRequest' }
+      responses:
+        '201':
+          description: Ticket
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WSTicket' }
+
+  /ws:
+    get:
+      summary: WebSocket upgrade (ticket query param)
+      description: |
+        Besides `snapshot`, `member_update`, `place_event`, `notification` and `ping`, the server sends
+        `{"type":"member_removed","family_id","user_id"}` to the remaining clients when a member leaves,
+        is removed or deletes their account. The removed user's own connections are closed by the server.
+      tags: [ws]
+      security: []
+      parameters:
+        - { name: ticket, in: query, required: true, schema: { type: string } }
+      responses:
+        '101': { description: Switching protocols }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # --------------------------------------------------------------- ops
+  /healthz:
+    get:
+      summary: Liveness + DB check
+      security: []
+      tags: [ops]
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /config:
+    get:
+      summary: Public client hints
+      security: []
+      tags: [ops]
+      responses:
+        '200':
+          description: Config
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServerConfig' }
+
+  /map/private:
+    get:
+      summary: Private map status, download job and area catalogue (any signed-in user)
+      description: >
+        `available` is true when `$DATA_DIR/maps/private.pmtiles` is usable; `areas`,
+        `build` and `updated_at` come from the record written after a successful download (`areas` is
+        empty and `build` null for a hand-placed file). `job` is the state of the single download job
+        (poll every 2 s while `running`). Only the server admin (`user.is_admin` in `GET /me`, the first
+        registrant) may start, cancel or delete; the PWA shows the controls only to the admin.
+      tags: [map]
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateMapStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      summary: Remove the private map and its glyphs (server admin only)
+      tags: [map]
+      responses:
+        '200':
+          description: Removed (or there was nothing to remove); the new status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateMapStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /map/private/download:
+    post:
+      summary: Start downloading the chosen areas (server admin only; one job at a time)
+      description: >
+        The server finds the newest Protomaps world build, extracts the areas (zoom 0-14) over HTTP
+        range requests and fetches the glyphs; the existing map stays in use until the new one is
+        complete. 409 when a job is already running; 400 for an empty list or an unknown area id; 507
+        `insufficient_storage` when the data disk has less than 2x the estimated size + 1 GiB free. A
+        running job is stopped (`failed`) when less than 512 MiB remain.
+      tags: [map]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [areas]
+              properties:
+                areas:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                  description: ids from `catalogue`
+      responses:
+        '202':
+          description: Job started; the status right after the start
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateMapStatus' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '507': { description: Not enough free disk space (error code `insufficient_storage`), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+    delete:
+      summary: Cancel the running download (server admin only; idempotent)
+      description: Leaves the existing map untouched; the job returns to `idle`.
+      tags: [map]
+      responses:
+        '200':
+          description: Status after cancelling
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateMapStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # NOTE: the /map/private/* routes live at the server root, NOT under /api/v1 (the base path in
+  # `servers` is for the other paths); the real URLs are https://<host>/map/private/...
+  /map/private/tiles.json:
+    get:
+      summary: TileJSON of the owner-generated private map
+      description: >
+        Members of at least one family only (bearer token; MapLibre adds it through transformRequest;
+        403 for a user without a family). `tiles` carries `?v=<unix mtime of the map file>`, so a
+        rebuild is never masked by the 24 h tile cache. 404 when the
+        owner has not generated `$DATA_DIR/maps/private.pmtiles` (then `/config` reports
+        `private_map.available: false`). `tiles` is absolute, built from BASE_URL.
+      tags: [map]
+      responses:
+        '200':
+          description: TileJSON 3.0.0
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TileJSON' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /map/private/{z}/{x}/{y}.pbf:
+    get:
+      summary: One vector tile (gzip-compressed MVT, served as stored)
+      tags: [map]
+      parameters:
+        - { name: z, in: path, required: true, schema: { type: integer, minimum: 0 } }
+        - { name: x, in: path, required: true, schema: { type: integer, minimum: 0 } }
+        - { name: y, in: path, required: true, schema: { type: integer, minimum: 0 }, description: tile row; the URL ends in `.pbf` }
+      responses:
+        '200':
+          description: Tile bytes
+          headers:
+            Content-Encoding: { schema: { type: string, enum: [gzip] }, description: present when the archive stores gzip tiles }
+            Cache-Control: { schema: { type: string }, description: 'private, max-age=86400' }
+          content:
+            application/x-protobuf:
+              schema: { type: string, format: binary }
+        '204': { description: No tile at these coordinates (empty area) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /map/private/fonts/{fontstack}/{range}.pbf:
+    get:
+      summary: Glyph range (SDF PBF) from `$DATA_DIR/maps/fonts/<fontstack>/<range>.pbf`
+      description: >
+        `fontstack` may be comma-separated (first existing font is served); letters, digits, spaces,
+        commas and hyphens only. `range` matches `^\d+-\d+$`.
+      tags: [map]
+      parameters:
+        - { name: fontstack, in: path, required: true, schema: { type: string } }
+        - { name: range, in: path, required: true, schema: { type: string, pattern: '^\d+-\d+$' } }
+      responses:
+        '200':
+          description: Glyph bytes
+          headers:
+            Cache-Control: { schema: { type: string }, description: 'private, max-age=86400' }
+          content:
+            application/x-protobuf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    basicAuth:
+      type: http
+      scheme: basic
+      description: OwnTracks only — username + per-device token
+
+  parameters:
+    FamilyId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    PlaceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    MemberId:
+      name: uid
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthorized:
+      description: Missing/invalid credentials
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Not allowed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Not found (also used to avoid existence leaks)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: Duplicate resource
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    TooManyRequests:
+      description: Rate limited
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    ServiceUnavailable:
+      description: Dependency unavailable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status: { type: string, example: ok }
+        version: { type: string }
+        db: { type: string, example: ok }
+
+    ServerConfig:
+      type: object
+      required: [min_app_version, history_max_days, registration]
+      properties:
+        min_app_version: { type: string }
+        history_max_days: { type: integer }
+        registration:
+          type: string
+          enum: [open, invite]
+          description: '`invite` = sign-up needs a family invite code (after the first account)'
+        vapid_public_key:
+          type: string
+          description: Web Push application server key (base64url); empty when push is not configured
+        private_map:
+          type: object
+          description: Owner-generated private map; available=false when there is no usable file
+          required: [available, bounds, updated_at]
+          properties:
+            available: { type: boolean }
+            bounds:
+              type: array
+              nullable: true
+              description: '[west, south, east, north] in degrees'
+              items: { type: number }
+              minItems: 4
+              maxItems: 4
+            updated_at:
+              type: string
+              nullable: true
+              format: date-time
+              description: modification time of the map file
+
+    PrivateMapArea:
+      type: object
+      required: [id, name, bounds, est_bytes]
+      properties:
+        id: { type: string, example: netherlands }
+        name: { type: string, example: Netherlands }
+        bounds:
+          type: array
+          description: '[west, south, east, north] in degrees'
+          items: { type: number }
+          minItems: 4
+          maxItems: 4
+        est_bytes:
+          type: integer
+          format: int64
+          description: rough size of the extract at zoom 14 (a static estimate, not measured)
+
+    PrivateMapJob:
+      type: object
+      required: [state, areas, done_bytes, total_bytes, started_at, error]
+      properties:
+        state: { type: string, enum: [idle, running, failed, done] }
+        areas: { type: array, items: { type: string }, description: ids of the areas being (or last) downloaded; empty when idle }
+        done_bytes: { type: integer, format: int64 }
+        total_bytes: { type: integer, format: int64, description: 0 until the directory pass finished }
+        started_at: { type: string, format: date-time, nullable: true }
+        error: { type: string, nullable: true, description: human-readable reason when state is failed }
+
+    PrivateMapStatus:
+      type: object
+      required: [available, areas, bounds, updated_at, size_bytes, build, job, catalogue]
+      properties:
+        available: { type: boolean }
+        areas: { type: array, items: { type: string }, description: area ids of the map on disk }
+        bounds:
+          type: array
+          nullable: true
+          description: '[west, south, east, north] in degrees'
+          items: { type: number }
+          minItems: 4
+          maxItems: 4
+        updated_at: { type: string, format: date-time, nullable: true }
+        size_bytes: { type: integer, format: int64 }
+        build: { type: string, nullable: true, description: 'Protomaps build the map was extracted from, e.g. 20261214' }
+        job: { $ref: '#/components/schemas/PrivateMapJob' }
+        catalogue: { type: array, items: { $ref: '#/components/schemas/PrivateMapArea' } }
+
+    TileJSON:
+      type: object
+      required: [tilejson, tiles]
+      properties:
+        tilejson: { type: string, example: 3.0.0 }
+        name: { type: string }
+        scheme: { type: string }
+        format: { type: string }
+        tiles: { type: array, items: { type: string } }
+        minzoom: { type: integer }
+        maxzoom: { type: integer }
+        bounds: { type: array, items: { type: number }, minItems: 4, maxItems: 4 }
+        center: { type: array, items: { type: number }, minItems: 3, maxItems: 3 }
+        attribution: { type: string }
+        vector_layers: { type: array, items: { type: object } }
+
+    RegisterRequest:
+      type: object
+      required: [username, password, display_name]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 32 }
+        password: { type: string, minLength: 10, maxLength: 200 }
+        display_name: { type: string, minLength: 1, maxLength: 60 }
+        invite_code:
+          type: string
+          description: 'Family invite code; required when the server runs with `registration: invite` (except for the very first account)'
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string }
+
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string }
+
+    Tokens:
+      type: object
+      required: [access_token, refresh_token, expires_in, user]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer, description: Access token lifetime in seconds }
+        user: { $ref: '#/components/schemas/User' }
+
+    User:
+      type: object
+      required: [id, username, display_name, avatar_color, avatar_version, tz, is_admin, created_at]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        display_name: { type: string }
+        avatar_color: { type: string, example: '#E8703A' }
+        avatar_version: { type: integer }
+        tz: { type: string, example: Europe/Amsterdam }
+        is_admin: { type: boolean }
+        created_at: { type: integer, format: int64 }
+
+    UpdateProfileRequest:
+      type: object
+      description: At least one of the two.
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 60 }
+        tz:
+          type: string
+          maxLength: 64
+          example: Europe/Amsterdam
+          description: >
+            IANA time zone of the member: day boundaries of their history and the clock times shown for
+            them. The web app sends the browser's zone when it starts and it differs.
+
+    DeleteAccountRequest:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string }
+
+    Membership:
+      type: object
+      required: [family, role, sharing_paused, joined_at]
+      properties:
+        family: { $ref: '#/components/schemas/Family' }
+        role: { type: string, enum: [owner, member] }
+        sharing_paused: { type: boolean }
+        paused_at: { type: integer, format: int64, nullable: true }
+        joined_at: { type: integer, format: int64 }
+
+    Me:
+      type: object
+      required: [user, memberships, server]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        memberships:
+          type: array
+          items: { $ref: '#/components/schemas/Membership' }
+        device:
+          type: object
+          nullable: true
+          description: null when the user has no registered device yet
+          required: [id, platform, model, app_version, engine_profile, last_seen_at]
+          properties:
+            id: { type: string }
+            platform: { type: string, enum: [ios, android, web, owntracks-ios, owntracks-android] }
+            model: { type: string }
+            app_version: { type: string }
+            engine_profile: { type: string }
+            last_seen_at: { type: integer, format: int64 }
+        server:
+          type: object
+          properties:
+            version: { type: string }
+            min_app_version: { type: string }
+            retention_days: { type: integer }
+
+    DeviceUpdate:
+      type: object
+      required: [platform, model, app_version, engine_profile, tz]
+      properties:
+        platform: { type: string, enum: [ios, android, web] }
+        model: { type: string, maxLength: 80 }
+        app_version: { type: string, maxLength: 40 }
+        engine_profile: { type: string, enum: [battery_saver, balanced] }
+        tz: { type: string, maxLength: 64 }
+
+    Device:
+      type: object
+      required: [id, platform, model, app_version, engine_profile, last_seen_at]
+      properties:
+        id: { type: string }
+        platform: { type: string, enum: [ios, android, web, owntracks-ios, owntracks-android] }
+        model: { type: string }
+        app_version: { type: string }
+        engine_profile: { type: string }
+        last_seen_at: { type: integer, format: int64 }
+
+    DeviceTokenCreate:
+      type: object
+      required: [platform]
+      properties:
+        label: { type: string, maxLength: 60, description: 'Shown in the device list, e.g. "Anna''s iPhone"' }
+        platform: { type: string, enum: [ios, android] }
+
+    DeviceToken:
+      type: object
+      required: [id, device_id, platform, label, created_at]
+      properties:
+        id: { type: string }
+        device_id: { type: string }
+        platform: { type: string, enum: [owntracks-ios, owntracks-android] }
+        label: { type: string }
+        created_at: { type: integer, format: int64 }
+        last_used_at: { type: integer, format: int64, nullable: true }
+        revoked_at: { type: integer, format: int64, nullable: true }
+        last_battery_pct: { type: integer, nullable: true }
+        last_trigger: { type: string, nullable: true, description: OwnTracks `t` of the last location post }
+        last_conn: { type: string, nullable: true, enum: [w, m, o], description: 'OwnTracks `conn` of the newest post: w Wi-Fi, m mobile, o offline' }
+        last_wifi_ssid: { type: string, nullable: true, description: 'Network name from the newest post that carried a valid BSSID (the BSSID itself is never stored)' }
+        last_wifi_at: { type: integer, format: int64, nullable: true, description: 'tst of that post' }
+        gps_bursts:
+          type: object
+          description: 'iPhone GPS-burst controller (docs/owntracks-notes.md §7b); absent for Android and revoked tokens'
+          properties:
+            enabled: { type: boolean, description: 'the phone settings use significant-changes mode (Live already has GPS on)' }
+            mode: { type: integer, nullable: true, description: 'OwnTracks monitoring mode `m` of the latest post: 1 significant, 2 move' }
+            active: { type: boolean, description: 'a burst is running' }
+            today: { type: integer, description: 'bursts started today (UTC)' }
+            gps_secs_today: { type: integer, format: int64 }
+            budget_secs: { type: integer, format: int64, description: 'daily GPS allowance for movement bursts' }
+            last_result: { type: string, enum: [moved, still, no_fix, ignored, ''], description: 'ignored: the phone never switched to Move mode (three in a row pause bursts for a day)' }
+            last_at: { type: integer, format: int64, nullable: true }
+            last_secs: { type: integer, format: int64, nullable: true }
+            backoff_until: { type: integer, format: int64, nullable: true, description: 'no burst on weak evidence before this' }
+            moving_enabled: { type: boolean, description: 'GPS while moving (Balanced, Precise; not Battery saver)' }
+            in_session: { type: boolean, description: 'GPS is on because the phone is moving' }
+            trips_today: { type: integer }
+            moving_secs_today: { type: integer, format: int64 }
+            moving_budget_secs: { type: integer, format: int64, description: 'daily safety cap for GPS while moving' }
+
+    DeviceTokenCreated:
+      type: object
+      required: [token, device_token, username, url, config, config_url]
+      properties:
+        token: { type: string, description: The secret (OwnTracks password). Shown once. }
+        device_token: { $ref: '#/components/schemas/DeviceToken' }
+        username: { type: string }
+        url: { type: string, description: OwnTracks HTTP endpoint }
+        config:
+          type: object
+          additionalProperties: true
+          description: OwnTracks remote-configuration document (`_type` configuration)
+        config_url: { type: string, description: One-tap import link for OwnTracks }
+
+    OwnTracksSettings:
+      type: object
+      required: [preset, settings, defaults, limits, live_until, platform, status]
+      properties:
+        preset: { type: string, enum: [battery, balanced, precise, live, custom] }
+        settings:
+          type: object
+          description: Effective values by OwnTracks key
+          additionalProperties: { type: integer }
+        defaults:
+          type: object
+          description: The Balanced values
+          additionalProperties: { type: integer }
+        limits:
+          type: object
+          description: Allowed range by key (inclusive)
+          additionalProperties:
+            type: object
+            required: [min, max]
+            properties:
+              min: { type: integer }
+              max: { type: integer }
+        live_until: { type: integer, format: int64, nullable: true, description: End of Live mode (unix s) }
+        platform: { type: string, enum: [ios, android] }
+        status:
+          type: object
+          required: [state, sent_at, active_since]
+          properties:
+            state:
+              type: string
+              enum: [pending, sent, active]
+              description: pending = not delivered yet; sent = delivered, no later post; active = the phone posted after delivery
+            sent_at: { type: integer, format: int64, nullable: true }
+            active_since: { type: integer, format: int64, nullable: true }
+
+    OwnTracksSettingsUpdate:
+      type: object
+      required: [preset]
+      properties:
+        preset: { type: string, enum: [battery, balanced, precise, live, custom] }
+        live_hours: { type: integer, enum: [1, 2, 4, 8] }
+        settings:
+          type: object
+          description: >
+            Only with preset `custom`. Keys: monitoring, locatorDisplacement, locatorInterval,
+            moveModeLocatorInterval, ping, ignoreInaccurateLocations, downgrade, adapt. Missing keys use the Balanced values.
+          additionalProperties: { type: integer }
+
+    PushPrefs:
+      type: object
+      required: [arrivals, pings, battery]
+      properties:
+        arrivals: { type: boolean, description: Place arrivals/departures and joins/leaves }
+        pings: { type: boolean, description: '"<Name> asks where you are"' }
+        battery: { type: boolean }
+
+    PingResult:
+      type: object
+      required: [status, target_has_push]
+      properties:
+        status: { type: string, enum: [accepted, fresh, paused] }
+        ping_id: { type: integer, format: int64 }
+        expires_at: { type: integer, format: int64 }
+        target_has_push: { type: boolean, description: false when the member has no push subscription (or the server has push off) }
+
+    PingInfo:
+      type: object
+      required: [id, status, requested_by, created_at, expires_at]
+      properties:
+        id: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, fulfilled, expired] }
+        requested_by:
+          type: object
+          required: [id, display_name]
+          properties:
+            id: { type: string }
+            display_name: { type: string }
+        created_at: { type: integer, format: int64 }
+        expires_at: { type: integer, format: int64 }
+        fulfilled_at: { type: integer, format: int64, nullable: true }
+
+    PushSubscriptionIn:
+      type: object
+      required: [endpoint, keys]
+      properties:
+        endpoint: { type: string, maxLength: 1024 }
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh: { type: string, maxLength: 200 }
+            auth: { type: string, maxLength: 100 }
+
+    OwnTracksMessage:
+      type: object
+      required: [_type]
+      additionalProperties: true
+      description: Any OwnTracks JSON message (location, card, cmd, transition, …); see docs/owntracks-notes.md
+      properties:
+        _type: { type: string }
+
+    SharingState:
+      type: object
+      required: [paused]
+      properties:
+        paused: { type: boolean }
+
+    HeartbeatRequest:
+      type: object
+      properties:
+        battery_pct: { type: integer, minimum: 0, maximum: 100, nullable: true }
+        battery_charging: { type: boolean }
+        app_version: { type: string, maxLength: 40 }
+
+    HeartbeatResponse:
+      type: object
+      required: [ping_requested, unread_count, notifications, min_app_version]
+      properties:
+        ping_requested: { type: boolean }
+        unread_count: { type: integer }
+        notifications:
+          type: array
+          items: { $ref: '#/components/schemas/FeedEntry' }
+        min_app_version: { type: string }
+
+    CreateFamilyRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+
+    UpdateFamilyRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        battery_alert_pct: { type: integer, minimum: 0, maximum: 100 }
+        retention_days:
+          type: integer
+          enum: [0, 7, 30, 90, 365]
+          description: >
+            How long location history, place events and the activity feed are kept.
+            0 keeps everything. Shortening deletes older data right away.
+
+    Family:
+      type: object
+      required: [id, name, retention_days, battery_alert_pct, created_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        retention_days: { type: integer, description: 'Days of history kept; 0 = keep everything' }
+        battery_alert_pct: { type: integer }
+        created_at: { type: integer, format: int64 }
+
+    Invite:
+      type: object
+      required: [invite_code, expires_at]
+      properties:
+        invite_code: { type: string }
+        expires_at: { type: integer, format: int64 }
+
+    JoinRequest:
+      type: object
+      required: [invite_code]
+      properties:
+        invite_code: { type: string }
+
+    JoinInfo:
+      type: object
+      required: [family_name, expires_at]
+      properties:
+        family_name: { type: string }
+        expires_at: { type: integer, format: int64 }
+
+    MemberList:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          items: { $ref: '#/components/schemas/MemberSummary' }
+
+    MemberSummary:
+      type: object
+      required: [user, role, sharing_paused, state, last_seen_at, battery_charging]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        role: { type: string, enum: [owner, member] }
+        sharing_paused: { type: boolean }
+        paused_at: { type: integer, format: int64, nullable: true }
+        state: { type: string, enum: [moving, stationary, stale, offline, paused] }
+        current_place:
+          type: object
+          nullable: true
+          description: null when the member is not at a known place
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            icon: { type: string }
+        stationary_since: { type: integer, format: int64, nullable: true }
+        last_seen_at: { type: integer, format: int64 }
+        last_location:
+          type: object
+          nullable: true
+          description: null until the member has shared at least one point
+          required: [lat, lon, recorded_at, source]
+          properties:
+            lat: { type: number }
+            lon: { type: number }
+            accuracy_m: { type: number, nullable: true }
+            speed_mps: { type: number, nullable: true }
+            heading_deg: { type: number, nullable: true }
+            altitude_m: { type: number, nullable: true }
+            battery_pct: { type: integer, nullable: true }
+            battery_charging: { type: boolean, nullable: true }
+            recorded_at: { type: integer, format: int64 }
+            source: { type: string }
+            stationary: { type: boolean }
+        battery_pct: { type: integer, nullable: true }
+        battery_charging: { type: boolean }
+        distance_m: { type: number, nullable: true, description: Distance from the requesting user's last point }
+        device:
+          nullable: true
+          type: object
+          properties:
+            platform: { type: string }
+            model: { type: string }
+            app_version: { type: string }
+
+    PlaceLite:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        icon: { type: string }
+
+    PlaceInput:
+      type: object
+      required: [name, lat, lon, radius_m]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lon: { type: number, minimum: -180, maximum: 180 }
+        radius_m: { type: integer, minimum: 50, maximum: 1000 }
+        icon: { type: string, enum: [home, school, work, gym, shop, star, pin] }
+        audience: { type: string, enum: [all, some], default: all, description: Who the place applies to }
+        member_ids: { type: array, items: { type: string }, description: 'For audience "some": current family members; empty = nobody. Ignored for "all".' }
+
+    Place:
+      type: object
+      required: [id, family_id, name, lat, lon, radius_m, icon, created_at, audience, member_ids]
+      properties:
+        id: { type: string }
+        family_id: { type: string }
+        name: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        radius_m: { type: integer }
+        icon: { type: string }
+        created_at: { type: integer, format: int64 }
+        created_by: { type: string, description: User id of whoever added the place }
+        audience: { type: string, enum: [all, some] }
+        member_ids: { type: array, items: { type: string }, description: 'Members a "some" place applies to (empty for "all")' }
+
+    PlaceList:
+      type: object
+      required: [places]
+      properties:
+        places:
+          type: array
+          items: { $ref: '#/components/schemas/Place' }
+
+    LocationPoint:
+      type: object
+      required: [lat, lon, recorded_at, source]
+      properties:
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lon: { type: number, minimum: -180, maximum: 180 }
+        accuracy_m: { type: number, nullable: true }
+        speed_mps: { type: number, nullable: true }
+        heading_deg: { type: number, nullable: true }
+        altitude_m: { type: number, nullable: true }
+        battery_pct: { type: integer, nullable: true }
+        battery_charging: { type: boolean, nullable: true }
+        recorded_at: { type: integer, format: int64 }
+        source: { type: string, enum: [slc, visit, geofence, trip, one_shot, foreground, heartbeat, web, history, owntracks] }
+        stationary: { type: boolean }
+
+    LocationIn:
+      allOf:
+        - { $ref: '#/components/schemas/LocationPoint' }
+        - type: object
+          required: [idempotency_key]
+          properties:
+            idempotency_key: { type: string, maxLength: 120 }
+
+    LocationBatch:
+      type: object
+      required: [points]
+      properties:
+        points:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: '#/components/schemas/LocationIn' }
+
+    IngestResponse:
+      type: object
+      required: [accepted, deduped, ping_requested]
+      properties:
+        accepted: { type: integer }
+        deduped: { type: integer }
+        ping_requested: { type: boolean }
+
+    MyExport:
+      type: object
+      description: GET /me/export. Row shapes are informal; unknown future sections may appear.
+      required: [format, exported_at, profile, memberships, locations, place_events, notifications, devices, device_tokens, push_subscriptions, wifi_sightings, push_prefs]
+      properties:
+        format: { type: string, example: hearth-export/1 }
+        exported_at: { type: string, format: date-time }
+        profile:
+          type: object
+          required: [id, username, display_name, avatar_color, has_avatar, avatar_version, tz, is_admin, created_at]
+          properties:
+            id: { type: string }
+            username: { type: string }
+            display_name: { type: string }
+            avatar_color: { type: string }
+            has_avatar: { type: boolean }
+            avatar_version: { type: integer }
+            tz: { type: string }
+            is_admin: { type: boolean }
+            created_at: { type: integer, format: int64 }
+        memberships:
+          type: array
+          items: { $ref: '#/components/schemas/Membership' }
+        locations:
+          type: array
+          items:
+            type: object
+            required: [lat, lon, recorded_at, received_at, source, stationary, coarse]
+            properties:
+              lat: { type: number }
+              lon: { type: number }
+              accuracy_m: { type: number, nullable: true }
+              speed_mps: { type: number, nullable: true }
+              heading_deg: { type: number, nullable: true }
+              altitude_m: { type: number, nullable: true }
+              battery_pct: { type: integer, nullable: true }
+              battery_charging: { type: boolean, nullable: true }
+              recorded_at: { type: integer, format: int64 }
+              received_at: { type: integer, format: int64 }
+              source: { type: string }
+              stationary: { type: boolean }
+              raw_lat: { type: number, nullable: true }
+              raw_lon: { type: number, nullable: true }
+              coarse: { type: boolean, description: 'Too inaccurate to place the member (OwnTracks fix worse than the device threshold, not Wi-Fi anchored); kept but never shown' }
+        place_events:
+          type: array
+          items:
+            type: object
+            required: [place_id, place_name, kind, occurred_at, lat, lon]
+            properties:
+              place_id: { type: string }
+              place_name: { type: string }
+              kind: { type: string, enum: [enter, exit] }
+              occurred_at: { type: integer, format: int64 }
+              lat: { type: number }
+              lon: { type: number }
+        notifications:
+          type: array
+          items:
+            type: object
+            required: [family_id, kind, message, payload, created_at]
+            properties:
+              family_id: { type: string }
+              kind: { type: string }
+              message: { type: string }
+              payload: { type: object, additionalProperties: true }
+              created_at: { type: integer, format: int64 }
+        devices:
+          type: array
+          items:
+            type: object
+            required: [id, platform, model, app_version, engine_profile, last_seen_at, last_battery_charging]
+            properties:
+              id: { type: string }
+              platform: { type: string }
+              model: { type: string }
+              app_version: { type: string }
+              engine_profile: { type: string }
+              last_seen_at: { type: integer, format: int64 }
+              last_battery_pct: { type: integer, nullable: true }
+              last_battery_charging: { type: boolean }
+              last_conn: { type: string, nullable: true }
+              last_wifi_ssid: { type: string, nullable: true }
+              last_wifi_at: { type: integer, format: int64, nullable: true }
+              owntracks_settings: { type: object, additionalProperties: true, nullable: true, description: 'the stored {"preset","settings"} object, or null' }
+        device_tokens:
+          type: array
+          items: { type: object, additionalProperties: true }
+        push_subscriptions:
+          type: array
+          items:
+            type: object
+            required: [endpoint_host, user_agent, created_at]
+            properties:
+              endpoint_host: { type: string }
+              user_agent: { type: string }
+              created_at: { type: integer, format: int64 }
+              last_ok_at: { type: integer, format: int64, nullable: true }
+        wifi_sightings:
+          type: array
+          items:
+            type: object
+            required: [place_id, ssid, seen_at]
+            properties:
+              place_id: { type: string }
+              ssid: { type: string }
+              seen_at: { type: integer, format: int64 }
+        push_prefs:
+          type: object
+          required: [arrivals, pings, battery]
+          properties:
+            arrivals: { type: boolean }
+            pings: { type: boolean }
+            battery: { type: boolean }
+
+    History:
+      type: object
+      required: [points]
+      properties:
+        points:
+          type: array
+          items: { $ref: '#/components/schemas/LocationPoint' }
+
+    TimelineBlock:
+      type: object
+      required: [from, to]
+      properties:
+        place:
+          type: object
+          nullable: true
+          description: null = away/unknown
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            icon: { type: string }
+        from: { type: integer, format: int64 }
+        to: { type: integer, format: int64 }
+        dwell: { type: integer, format: int64 }
+
+    Timeline:
+      type: object
+      required: [date, blocks]
+      properties:
+        date: { type: string, format: date }
+        blocks:
+          type: array
+          items: { $ref: '#/components/schemas/TimelineBlock' }
+
+    PlaceWifi:
+      type: object
+      required: [id, label, access_points, added_by, created_at]
+      properties:
+        id: { type: string, description: 'Opaque id of the network at this place (digest of the SSID, or the keyed hash for a hidden one)' }
+        label: { type: string, description: 'Network name (SSID), or "Unnamed network"' }
+        access_points: { type: integer, minimum: 1, description: How many access points (BSSIDs) are anchored for this name }
+        added_by: { type: string }
+        created_at: { type: integer, format: int64 }
+
+    PlaceWifiList:
+      type: object
+      required: [wifi]
+      properties:
+        wifi:
+          type: array
+          items: { $ref: '#/components/schemas/PlaceWifi' }
+
+    WifiSuggestion:
+      type: object
+      required: [suggestion_id, label, access_points, points, last_seen]
+      properties:
+        suggestion_id: { type: string }
+        label: { type: string, description: 'Network name (SSID), or "Unnamed network"' }
+        access_points: { type: integer, minimum: 1 }
+        points: { type: integer, format: int64 }
+        last_seen: { type: integer, format: int64 }
+
+    WifiSuggestionList:
+      type: object
+      required: [suggestions]
+      properties:
+        suggestions:
+          type: array
+          items: { $ref: '#/components/schemas/WifiSuggestion' }
+
+    PlaceStats:
+      type: object
+      required: [date, members]
+      properties:
+        date: { type: string, format: date }
+        members:
+          type: array
+          items:
+            type: object
+            required: [user_id, display_name, dwell]
+            properties:
+              user_id: { type: string }
+              display_name: { type: string }
+              dwell: { type: integer, format: int64 }
+
+    FeedEntry:
+      type: object
+      required: [id, kind, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        kind:
+          type: string
+          enum: [place_enter, place_exit, battery_low, ping_request, ping_fulfilled, join, leave, share_paused, share_resumed, owner_changed]
+        actor_user_id: { type: string, nullable: true }
+        actor_name: { type: string, nullable: true }
+        message: { type: string }
+        payload: { type: object, additionalProperties: true }
+        created_at: { type: integer, format: int64 }
+
+    FeedList:
+      type: object
+      required: [entries, unread_count]
+      properties:
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/FeedEntry' }
+        unread_count: { type: integer }
+
+    Accepted:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, example: accepted }
+
+    WSTicketRequest:
+      type: object
+      required: [family_id]
+      properties:
+        family_id: { type: string }
+
+    WSTicket:
+      type: object
+      required: [ticket, expires_in]
+      properties:
+        ticket: { type: string }
+        expires_in: { type: integer }

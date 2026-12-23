@@ -1,0 +1,19 @@
+{
+  "_type": "configuration",
+  "mode": 3,
+  "url": "https://hearth.example.net/api/v1/owntracks",
+  "auth": true,
+  "username": "alice",
+  "password": "REPLACE_WITH_DEVICE_TOKEN",
+  "deviceId": "iphone",
+  "tid": "AL",
+  "monitoring": 1,
+  "cmd": true,
+  "remoteConfiguration": true,
+  "allowRemoteLocation": true,
+  "extendedData": true,
+  "locatorDisplacement": 200,
+  "locatorInterval": 300,
+  "ping": 15,
+  "autostartOnBoot": true
+}
