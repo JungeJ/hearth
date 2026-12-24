@@ -294,6 +294,13 @@ someone asks where you are. It works the same way on iPhone and Android.
 - **Settings → Notifications** switches notifications on or off for this phone and lets you mute
   each kind: **Arrivals and departures**, **Location requests** (pings) and **Low battery**. Muted
   kinds are never sent to your phone.
+- **OwnTracks has stopped reporting** (Android): when Hearth hears nothing from your own phone for an hour
+  (two hours with **Battery saver**), it tells you once, so you don't find out after a trip that nothing was
+  recorded. Between 22:00 and 07:00 it waits until the morning. Usually OwnTracks was closed, the phone can't
+  reach Hearth, or OwnTracks is in **Quiet** mode: the second button in its permanent notification steps
+  through the modes (Significant changes → Move → Quiet) and Quiet records nothing. Open OwnTracks, tap the
+  mode button on the map and choose **Significant changes**. Muting **Low battery** mutes this too. There is
+  no such message for an iPhone, because one that lies still normally reports nothing for hours.
 - If you blocked notifications by accident, Settings explains where to allow them again (iPhone:
   Settings app → Notifications → Hearth; Android: the browser's site settings for Hearth).
 - If the section is missing, the person running your Hearth server has not turned notifications on.

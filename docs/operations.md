@@ -104,6 +104,7 @@ docker compose exec hearth hearthctl admin delete-user --username alice      # r
 | No HTTPS certificate | the host name does not point to the server, or port 80/443 is closed | `docker compose logs caddy`; see [installation.md](installation.md) |
 | Nothing loads away from home | the server is only reachable at home or over a VPN | turn the VPN on; open `https://<your host>/healthz` on the phone |
 | A phone stays silent for hours | the phone stopped OwnTracks to save battery | Android: battery **Unrestricted** ([oem-battery.md](oem-battery.md)); iPhone: location **Always** and Background App Refresh on; open OwnTracks once |
+| An Android phone reports nothing at all, also at home | OwnTracks is in Quiet mode (the mode button in its notification steps through the modes) | tap the mode button on OwnTracks' map and choose **Significant changes** |
 | A phone never appears after connecting | the import was refused, or the phone cannot reach the server | connect again; iPhone: allow remote configuration by URL in OwnTracks |
 | OwnTracks shows an error | the phone was removed in Hearth, or the address is wrong | Settings → Phones: remove it and connect again |
 | No notifications | not allowed, keys missing in `.env`, or (iPhone) the app is not on the Home Screen | Settings → Notifications in the app |

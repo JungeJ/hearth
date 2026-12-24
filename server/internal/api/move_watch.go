@@ -18,8 +18,10 @@ const (
 		"monitoring mode on the map and choose Significant changes. Hearth switches it back by itself once it reconnects."
 )
 
-// RunMoveWatch checks for lost phones in the move phase until ctx ends.
-func (s *Server) RunMoveWatch(ctx context.Context) {
+// RunPhoneWatch checks for phones that stopped posting (in the move phase, and at all: see
+// silent_watch.go) until ctx ends.
+func (s *Server) RunPhoneWatch(ctx context.Context) {
+	started := s.now()
 	t := time.NewTicker(moveWatchEvery)
 	defer t.Stop()
 	for {
@@ -27,8 +29,15 @@ func (s *Server) RunMoveWatch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			s.checkLostMove(ctx)
+			s.phoneWatchTick(ctx, started)
 		}
+	}
+}
+
+func (s *Server) phoneWatchTick(ctx context.Context, started time.Time) {
+	s.checkLostMove(ctx)
+	if s.now().Sub(started) >= silentGrace {
+		s.checkSilentPhones(ctx)
 	}
 }
 

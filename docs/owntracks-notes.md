@@ -344,6 +344,20 @@ button cycles Move → Quiet.
 - Settings deliveries in the same response (also for transitions) would otherwise switch a phone in
   its Move phase back: the Move command is appended after them.
 
+### Silent phones (migration 0017)
+
+In Quiet mode OwnTracks (Android) sends nothing except a report the member asks for by hand: also no pings,
+and nothing is queued ("message suppressed by monitoring settings: quiet" in its log). The mode button of
+the permanent notification steps Quiet → Manual → Significant → Move → Quiet without asking, so two taps end
+the tracking. The server cannot undo it, because commands only travel in answers to posts.
+
+`silent_watch.go` therefore looks once a minute for Android phones without a post of any kind (the
+token's `last_used_at`) for 4 × `ping` (60 min by default, at least 60) and sends the member one web push per
+silence (`phone_silent`, battery notifications group). Not between 22:00 and 07:00 in the member's time zone
+(the alert waits), not in the first 30 min after a server start, not while sharing is paused, and not when
+the lost-contact alert of the Move phase was sent for the same silence. iPhones are left out: a still one
+posts nothing for hours.
+
 ### Departures (motion sensor and short interval, migration 0016)
 
 Move mode records a trip well (a fix every 3 s), but the trip has to be noticed first. Between trips

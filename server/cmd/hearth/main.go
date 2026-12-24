@@ -86,7 +86,7 @@ func main() {
 
 	go srv.RunPendingSweeper(ctx)
 	go srv.RunDBWatchdog(ctx)
-	go srv.RunMoveWatch(ctx)
+	go srv.RunPhoneWatch(ctx)
 	retentionDone := make(chan struct{})
 	go func() {
 		defer close(retentionDone)

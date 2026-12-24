@@ -78,7 +78,11 @@ export const PREF_ROWS: { key: keyof PushPrefs; label: string; hint: string }[] 
 		hint: 'When someone gets to or leaves a place'
 	},
 	{ key: 'pings', label: 'Location requests', hint: '“Alice asks where you are”' },
-	{ key: 'battery', label: 'Low battery', hint: 'When a family phone runs low' }
+	{
+		key: 'battery',
+		label: 'Low battery',
+		hint: 'When a family phone runs low, or your own phone stops reporting'
+	}
 ];
 
 /** VAPID public key (base64url) → bytes for `pushManager.subscribe`. */
